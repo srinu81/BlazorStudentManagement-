@@ -1,0 +1,257 @@
+@page "/students/new"
+@page "/students/{Id:guid}"
+@attribute [Authorize(Roles = "Admin,Staff")]
+@inject StudentApi StudentApi
+@inject CourseApi CourseApi
+@inject EnrollmentApi EnrollmentApi
+@inject NavigationManager Navigation
+
+<PageTitle>@(IsNew ? "New student" : "Student")</PageTitle>
+
+<h1 class="h3 mb-3">@(IsNew ? "New student" : $"{_form.FirstName} {_form.LastName}")</h1>
+
+@if (_error is not null)
+{
+    <div class="alert alert-danger">@_error</div>
+}
+
+<div class="card mb-4">
+    <div class="card-body">
+        <EditForm Model="_form" OnValidSubmit="Save">
+            <DataAnnotationsValidator />
+            <div class="row g-3">
+                <div class="col-md-3">
+                    <label class="form-label">Admission #</label>
+                    <InputText class="form-control" @bind-Value="_form.AdmissionNumber" />
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label">First name</label>
+                    <InputText class="form-control" @bind-Value="_form.FirstName" />
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label">Last name</label>
+                    <InputText class="form-control" @bind-Value="_form.LastName" />
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label">Gender</label>
+                    <InputSelect class="form-select" @bind-Value="_form.Gender">
+                        @foreach (var g in Enum.GetValues<Gender>())
+                        {
+                            <option value="@g">@g</option>
+                        }
+                    </InputSelect>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label">Date of birth</label>
+                    <InputDate class="form-control" @bind-Value="_form.DateOfBirth" />
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label">Email</label>
+                    <InputText class="form-control" @bind-Value="_form.Email" />
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label">Phone</label>
+                    <InputText class="form-control" @bind-Value="_form.Phone" />
+                </div>
+                @if (!IsNew)
+                {
+                    <div class="col-md-3">
+                        <label class="form-label">Status</label>
+                        <InputSelect class="form-select" @bind-Value="_form.Status">
+                            @foreach (var s in Enum.GetValues<StudentStatus>())
+                            {
+                                <option value="@s">@s</option>
+                            }
+                        </InputSelect>
+                    </div>
+                }
+                <div class="col-12">
+                    <label class="form-label">Address</label>
+                    <InputTextArea class="form-control" rows="2" @bind-Value="_form.Address" />
+                </div>
+            </div>
+            <div class="mt-3">
+                <button type="submit" class="btn btn-success" disabled="@_busy">Save</button>
+                @if (!IsNew)
+                {
+                    <button type="button" class="btn btn-outline-primary" @onclick="@(() => Navigation.NavigateTo($"students/{Id}/fees"))">Manage fees</button>
+                    <button type="button" class="btn btn-outline-primary" @onclick="@(() => Navigation.NavigateTo($"students/{Id}/attendance"))">Attendance</button>
+                }
+                <button type="button" class="btn btn-link" @onclick="@(() => Navigation.NavigateTo("students"))">Back to list</button>
+            </div>
+        </EditForm>
+    </div>
+</div>
+
+@if (!IsNew)
+{
+    <h2 class="h5">Enrollments</h2>
+
+    @if (_enrollments is not null && _enrollments.Count > 0)
+    {
+        <table class="table table-sm align-middle">
+            <thead><tr><th>Course</th><th>Year</th><th>Date</th><th>Status</th></tr></thead>
+            <tbody>
+                @foreach (var e in _enrollments)
+                {
+                    <tr>
+                        <td>@e.CourseName</td>
+                        <td>@e.AcademicYear</td>
+                        <td>@e.EnrollmentDate.ToString("yyyy-MM-dd")</td>
+                        <td><span class="badge bg-secondary">@e.Status</span></td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+    else
+    {
+        <p class="text-muted">Not enrolled in any course yet.</p>
+    }
+
+    <div class="card mb-4">
+        <div class="card-body">
+            <h6 class="card-title">Enroll in a course</h6>
+            <div class="row g-2 align-items-end">
+                <div class="col-md-5">
+                    <label class="form-label">Course</label>
+                    <select class="form-select" @bind="_enrollCourseId">
+                        <option value="">— select —</option>
+                        @foreach (var c in _courses)
+                        {
+                            <option value="@c.Id">@c.Name (@c.Code)</option>
+                        }
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label">Academic year</label>
+                    <input class="form-control" placeholder="2025-2026" @bind="_enrollYear" />
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label">Date</label>
+                    <input type="date" class="form-control" @bind="_enrollDate" />
+                </div>
+                <div class="col-md-1">
+                    <button class="btn btn-primary w-100" @onclick="Enroll" disabled="@_busy">Add</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <DocumentManager OwnerType="DocumentOwnerType.Student" OwnerId="Id!.Value" />
+}
+
+@code {
+    [Parameter] public Guid? Id { get; set; }
+
+    private bool IsNew => Id is null;
+
+    private readonly StudentForm _form = new();
+    private IReadOnlyList<EnrollmentDto>? _enrollments;
+    private List<CourseDto> _courses = new();
+    private string? _error;
+    private bool _busy;
+
+    private string _enrollCourseId = "";
+    private string _enrollYear = "";
+    private DateTime _enrollDate = DateTime.UtcNow.Date;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (!IsNew)
+        {
+            await LoadStudent();
+            await LoadEnrollments();
+            await LoadCourses();
+        }
+    }
+
+    private async Task LoadStudent()
+    {
+        try
+        {
+            var s = await StudentApi.GetAsync(Id!.Value);
+            _form.AdmissionNumber = s.AdmissionNumber;
+            _form.FirstName = s.FirstName;
+            _form.LastName = s.LastName;
+            _form.DateOfBirth = s.DateOfBirth?.ToDateTime(TimeOnly.MinValue);
+            _form.Gender = s.Gender;
+            _form.Email = s.Email;
+            _form.Phone = s.Phone;
+            _form.Address = s.Address;
+            _form.Status = s.Status;
+        }
+        catch (ApiException ex) { _error = ex.Message; }
+    }
+
+    private async Task LoadEnrollments()
+    {
+        try { _enrollments = await StudentApi.GetEnrollmentsAsync(Id!.Value); }
+        catch (ApiException ex) { _error = ex.Message; }
+    }
+
+    private async Task LoadCourses()
+    {
+        try { _courses = (await CourseApi.GetAsync(null, 1, 100)).Items.ToList(); }
+        catch (ApiException ex) { _error = ex.Message; }
+    }
+
+    private async Task Save()
+    {
+        _busy = true;
+        _error = null;
+        try
+        {
+            var dob = _form.DateOfBirth is null ? (DateOnly?)null : DateOnly.FromDateTime(_form.DateOfBirth.Value);
+            if (IsNew)
+            {
+                var created = await StudentApi.CreateAsync(new CreateStudentRequest(
+                    _form.AdmissionNumber, _form.FirstName, _form.LastName, dob,
+                    _form.Gender, _form.Email, _form.Phone, _form.Address));
+                Navigation.NavigateTo($"students/{created.Id}");
+            }
+            else
+            {
+                await StudentApi.UpdateAsync(Id!.Value, new UpdateStudentRequest(
+                    _form.AdmissionNumber, _form.FirstName, _form.LastName, dob,
+                    _form.Gender, _form.Email, _form.Phone, _form.Address, _form.Status));
+            }
+        }
+        catch (ApiException ex) { _error = ex.Message; }
+        finally { _busy = false; }
+    }
+
+    private async Task Enroll()
+    {
+        _error = null;
+        if (!Guid.TryParse(_enrollCourseId, out var courseId))
+        {
+            _error = "Please select a course.";
+            return;
+        }
+
+        _busy = true;
+        try
+        {
+            await EnrollmentApi.EnrollAsync(new EnrollStudentRequest(
+                Id!.Value, courseId, DateOnly.FromDateTime(_enrollDate), _enrollYear));
+            _enrollCourseId = "";
+            await LoadEnrollments();
+        }
+        catch (ApiException ex) { _error = ex.Message; }
+        finally { _busy = false; }
+    }
+
+    private sealed class StudentForm
+    {
+        [System.ComponentModel.DataAnnotations.Required] public string AdmissionNumber { get; set; } = "";
+        [System.ComponentModel.DataAnnotations.Required] public string FirstName { get; set; } = "";
+        [System.ComponentModel.DataAnnotations.Required] public string LastName { get; set; } = "";
+        public DateTime? DateOfBirth { get; set; }
+        public Gender Gender { get; set; } = Gender.Male;
+        [System.ComponentModel.DataAnnotations.EmailAddress] public string? Email { get; set; }
+        public string? Phone { get; set; }
+        public string? Address { get; set; }
+        public StudentStatus Status { get; set; } = StudentStatus.Active;
+    }
+}

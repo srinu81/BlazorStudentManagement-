@@ -1,0 +1,27 @@
+# syntax=docker/dockerfile:1
+# Build the College Management Web API.
+FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+WORKDIR /src
+
+# Copy solution + project files first to maximise layer caching on restore.
+COPY CollegeManagement.slnx ./
+COPY src/Core/CollegeManagement.Domain/*.csproj src/Core/CollegeManagement.Domain/
+COPY src/Core/CollegeManagement.Application/*.csproj src/Core/CollegeManagement.Application/
+COPY src/Infrastructure/CollegeManagement.Infrastructure/*.csproj src/Infrastructure/CollegeManagement.Infrastructure/
+COPY shared/CollegeManagement.Contracts/*.csproj shared/CollegeManagement.Contracts/
+COPY src/Presentation/CollegeManagement.Api/*.csproj src/Presentation/CollegeManagement.Api/
+
+RUN dotnet restore src/Presentation/CollegeManagement.Api/CollegeManagement.Api.csproj
+
+# Copy the rest and publish.
+COPY src/ src/
+COPY shared/ shared/
+RUN dotnet publish src/Presentation/CollegeManagement.Api/CollegeManagement.Api.csproj \
+    -c Release -o /app/publish /p:UseAppHost=false
+
+FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS final
+WORKDIR /app
+COPY --from=build /app/publish ./
+EXPOSE 8080
+ENV ASPNETCORE_HTTP_PORTS=8080
+ENTRYPOINT ["dotnet", "CollegeManagement.Api.dll"]

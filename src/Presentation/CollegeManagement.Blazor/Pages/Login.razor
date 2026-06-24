@@ -1,0 +1,73 @@
+@page "/login"
+@layout Layout.LoginLayout
+@inject AuthClient AuthClient
+@inject NavigationManager Navigation
+
+<PageTitle>Sign in</PageTitle>
+
+<div class="login-card">
+    <h1 class="h3 mb-3">College Management</h1>
+    <p class="text-muted mb-4">Sign in to continue</p>
+
+    <EditForm Model="@_model" OnValidSubmit="HandleLogin" FormName="login">
+        <DataAnnotationsValidator />
+
+        <div class="mb-3 text-start">
+            <label class="form-label">Email</label>
+            <InputText class="form-control" @bind-Value="_model.Email" autocomplete="username" />
+        </div>
+
+        <div class="mb-3 text-start">
+            <label class="form-label">Password</label>
+            <InputText type="password" class="form-control" @bind-Value="_model.Password" autocomplete="current-password" />
+        </div>
+
+        @if (!string.IsNullOrEmpty(_error))
+        {
+            <div class="alert alert-danger py-2">@_error</div>
+        }
+
+        <button class="btn btn-primary w-100" type="submit" disabled="@_busy">
+            @(_busy ? "Signing in..." : "Sign in")
+        </button>
+    </EditForm>
+</div>
+
+@code {
+    private readonly LoginModel _model = new();
+    private string? _error;
+    private bool _busy;
+
+    [SupplyParameterFromQuery(Name = "returnUrl")]
+    public string? ReturnUrl { get; set; }
+
+    private async Task HandleLogin()
+    {
+        _busy = true;
+        _error = null;
+
+        var (success, error) = await AuthClient.LoginAsync(_model.Email, _model.Password);
+
+        _busy = false;
+
+        if (success)
+        {
+            var target = string.IsNullOrWhiteSpace(ReturnUrl) ? "" : Uri.UnescapeDataString(ReturnUrl);
+            Navigation.NavigateTo(target);
+        }
+        else
+        {
+            _error = error;
+        }
+    }
+
+    private sealed class LoginModel
+    {
+        [System.ComponentModel.DataAnnotations.Required]
+        [System.ComponentModel.DataAnnotations.EmailAddress]
+        public string Email { get; set; } = string.Empty;
+
+        [System.ComponentModel.DataAnnotations.Required]
+        public string Password { get; set; } = string.Empty;
+    }
+}

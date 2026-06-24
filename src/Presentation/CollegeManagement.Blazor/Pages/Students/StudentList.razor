@@ -1,0 +1,75 @@
+@page "/students"
+@attribute [Authorize]
+@inject StudentApi StudentApi
+@inject NavigationManager Navigation
+
+<PageTitle>Students</PageTitle>
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h1 class="h3 mb-0">Students</h1>
+    <AuthorizeView Roles="Admin,Staff">
+        <button class="btn btn-primary" @onclick="@(() => Navigation.NavigateTo("students/new"))">New student</button>
+    </AuthorizeView>
+</div>
+
+<div class="input-group mb-3" style="max-width: 360px;">
+    <input class="form-control" placeholder="Search name or admission no…" @bind="_search" @bind:event="oninput" @onkeyup="OnSearchKey" />
+</div>
+
+@if (_error is not null)
+{
+    <div class="alert alert-danger">@_error</div>
+}
+
+@if (_result is null)
+{
+    <p>Loading…</p>
+}
+else if (_result.Items.Count == 0)
+{
+    <p class="text-muted">No students found.</p>
+}
+else
+{
+    <table class="table table-hover align-middle">
+        <thead>
+            <tr><th>Admission #</th><th>Name</th><th>Gender</th><th>Phone</th><th>Status</th><th></th></tr>
+        </thead>
+        <tbody>
+            @foreach (var s in _result.Items)
+            {
+                <tr>
+                    <td>@s.AdmissionNumber</td>
+                    <td>@s.FirstName @s.LastName</td>
+                    <td>@s.Gender</td>
+                    <td>@s.Phone</td>
+                    <td><span class="badge bg-secondary">@s.Status</span></td>
+                    <td class="text-end">
+                        <button class="btn btn-sm btn-outline-primary" @onclick="@(() => Navigation.NavigateTo($"students/{s.Id}"))">Manage</button>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+    <small class="text-muted">@_result.TotalCount student(s)</small>
+}
+
+@code {
+    private PagedResult<StudentDto>? _result;
+    private string _search = "";
+    private string? _error;
+
+    protected override Task OnInitializedAsync() => Load();
+
+    private async Task Load()
+    {
+        _error = null;
+        try { _result = await StudentApi.GetAsync(_search); }
+        catch (ApiException ex) { _error = ex.Message; }
+    }
+
+    private async Task OnSearchKey(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter") await Load();
+    }
+}

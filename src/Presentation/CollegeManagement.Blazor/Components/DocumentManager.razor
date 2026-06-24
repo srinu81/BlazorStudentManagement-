@@ -1,0 +1,131 @@
+@inject DocumentApi DocumentApi
+@inject IJSRuntime JS
+
+<h2 class="h5">Documents</h2>
+
+@if (_error is not null)
+{
+    <div class="alert alert-danger">@_error</div>
+}
+
+<AuthorizeView Roles="Admin,Staff">
+    <div class="card mb-3">
+        <div class="card-body">
+            <div class="row g-2 align-items-end">
+                <div class="col-md-3">
+                    <label class="form-label">Category</label>
+                    <select class="form-select" @bind="_category">
+                        @foreach (var c in Enum.GetValues<DocumentCategory>())
+                        {
+                            <option value="@c">@c</option>
+                        }
+                    </select>
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label">Description</label>
+                    <input class="form-control" @bind="_description" />
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label">File</label>
+                    <InputFile class="form-control" OnChange="OnFileSelected" />
+                </div>
+                <div class="col-md-2">
+                    <button class="btn btn-primary w-100" @onclick="Upload" disabled="@(_busy || _selectedFile is null)">Upload</button>
+                </div>
+            </div>
+            @if (_selectedFile is not null)
+            {
+                <small class="text-muted">Selected: @_selectedFile.Name (@(_selectedFile.Size / 1024) KB)</small>
+            }
+        </div>
+    </div>
+</AuthorizeView>
+
+@if (_documents is null)
+{
+    <p>Loading…</p>
+}
+else if (_documents.Count == 0)
+{
+    <p class="text-muted">No documents uploaded.</p>
+}
+else
+{
+    <table class="table table-sm align-middle">
+        <thead><tr><th>File</th><th>Category</th><th>Size</th><th>Uploaded</th><th></th></tr></thead>
+        <tbody>
+            @foreach (var d in _documents)
+            {
+                <tr>
+                    <td>@d.OriginalFileName<br /><small class="text-muted">@d.Description</small></td>
+                    <td>@d.Category</td>
+                    <td>@(d.SizeBytes / 1024) KB</td>
+                    <td>@d.UploadedAt.ToString("yyyy-MM-dd")</td>
+                    <td class="text-end">
+                        <button class="btn btn-sm btn-outline-primary" @onclick="() => Download(d)">Download</button>
+                        <AuthorizeView Roles="Admin,Staff" Context="auth">
+                            <button class="btn btn-sm btn-outline-danger" @onclick="() => Delete(d)">Delete</button>
+                        </AuthorizeView>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+@code {
+    [Parameter] public DocumentOwnerType OwnerType { get; set; }
+    [Parameter] public Guid OwnerId { get; set; }
+
+    private IReadOnlyList<DocumentDto>? _documents;
+    private IBrowserFile? _selectedFile;
+    private DocumentCategory _category = DocumentCategory.Other;
+    private string? _description;
+    private string? _error;
+    private bool _busy;
+
+    protected override Task OnParametersSetAsync() => Load();
+
+    private async Task Load()
+    {
+        _error = null;
+        try { _documents = await DocumentApi.GetForOwnerAsync(OwnerType, OwnerId); }
+        catch (ApiException ex) { _error = ex.Message; }
+    }
+
+    private void OnFileSelected(InputFileChangeEventArgs e) => _selectedFile = e.File;
+
+    private async Task Upload()
+    {
+        if (_selectedFile is null) return;
+        _busy = true; _error = null;
+        try
+        {
+            await DocumentApi.UploadAsync(OwnerType, OwnerId, _category, _description, _selectedFile);
+            _selectedFile = null;
+            _description = null;
+            await Load();
+        }
+        catch (ApiException ex) { _error = ex.Message; }
+        finally { _busy = false; }
+    }
+
+    private async Task Download(DocumentDto d)
+    {
+        _error = null;
+        try
+        {
+            await using var stream = await DocumentApi.DownloadAsync(d.Id);
+            using var streamRef = new DotNetStreamReference(stream);
+            await JS.InvokeVoidAsync("downloadFileFromStream", d.OriginalFileName, streamRef);
+        }
+        catch (ApiException ex) { _error = ex.Message; }
+    }
+
+    private async Task Delete(DocumentDto d)
+    {
+        _error = null;
+        try { await DocumentApi.DeleteAsync(d.Id); await Load(); }
+        catch (ApiException ex) { _error = ex.Message; }
+    }
+}

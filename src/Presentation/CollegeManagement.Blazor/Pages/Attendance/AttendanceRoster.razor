@@ -1,0 +1,137 @@
+@page "/attendance"
+@attribute [Authorize]
+@inject StudentApi StudentApi
+@inject CourseApi CourseApi
+@inject AttendanceApi AttendanceApi
+
+<PageTitle>Attendance</PageTitle>
+
+<h1 class="h3 mb-3">Attendance</h1>
+
+<div class="row g-2 align-items-end mb-3">
+    <div class="col-md-3">
+        <label class="form-label">Date</label>
+        <input type="date" class="form-control" @bind="_date" />
+    </div>
+    <div class="col-md-4">
+        <label class="form-label">Course (optional)</label>
+        <select class="form-select" @bind="_courseId">
+            <option value="">General (no course)</option>
+            @foreach (var c in _courses)
+            {
+                <option value="@c.Id">@c.Name (@c.Code)</option>
+            }
+        </select>
+    </div>
+    <div class="col-md-2">
+        <button class="btn btn-secondary w-100" @onclick="Load" disabled="@_busy">Load roster</button>
+    </div>
+</div>
+
+@if (_error is not null)
+{
+    <div class="alert alert-danger">@_error</div>
+}
+@if (_saved)
+{
+    <div class="alert alert-success">Attendance saved.</div>
+}
+
+@if (_rows is not null)
+{
+    @if (_rows.Count == 0)
+    {
+        <p class="text-muted">No students found.</p>
+    }
+    else
+    {
+        <table class="table align-middle">
+            <thead><tr><th>Admission #</th><th>Student</th><th style="width: 220px;">Status</th></tr></thead>
+            <tbody>
+                @foreach (var row in _rows)
+                {
+                    <tr>
+                        <td>@row.AdmissionNumber</td>
+                        <td>@row.Name</td>
+                        <td>
+                            <select class="form-select form-select-sm" @bind="row.Status">
+                                @foreach (var s in Enum.GetValues<AttendanceStatus>())
+                                {
+                                    <option value="@s">@s</option>
+                                }
+                            </select>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+        <AuthorizeView Roles="Admin,Staff">
+            <button class="btn btn-primary" @onclick="Save" disabled="@_busy">Save attendance</button>
+        </AuthorizeView>
+    }
+}
+
+@code {
+    private DateTime _date = DateTime.UtcNow.Date;
+    private string _courseId = "";
+    private List<CourseDto> _courses = new();
+    private List<Row>? _rows;
+    private string? _error;
+    private bool _busy;
+    private bool _saved;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try { _courses = (await CourseApi.GetAsync(null, 1, 100)).Items.ToList(); }
+        catch (ApiException ex) { _error = ex.Message; }
+    }
+
+    private Guid? CourseIdOrNull => Guid.TryParse(_courseId, out var id) ? id : null;
+
+    private async Task Load()
+    {
+        _busy = true; _error = null; _saved = false;
+        try
+        {
+            var date = DateOnly.FromDateTime(_date);
+            var students = (await StudentApi.GetAsync(null, 1, 200)).Items;
+            var existing = await AttendanceApi.GetByDateAsync(date, CourseIdOrNull);
+
+            _rows = students.Select(s =>
+            {
+                var mark = existing.FirstOrDefault(e => e.StudentId == s.Id);
+                return new Row
+                {
+                    StudentId = s.Id,
+                    AdmissionNumber = s.AdmissionNumber,
+                    Name = $"{s.FirstName} {s.LastName}",
+                    Status = mark?.Status ?? AttendanceStatus.Present
+                };
+            }).ToList();
+        }
+        catch (ApiException ex) { _error = ex.Message; }
+        finally { _busy = false; }
+    }
+
+    private async Task Save()
+    {
+        _busy = true; _error = null; _saved = false;
+        try
+        {
+            var entries = _rows!.Select(r => new AttendanceEntry(r.StudentId, r.Status)).ToList();
+            await AttendanceApi.MarkBulkAsync(new MarkBulkAttendanceRequest(
+                DateOnly.FromDateTime(_date), CourseIdOrNull, entries));
+            _saved = true;
+        }
+        catch (ApiException ex) { _error = ex.Message; }
+        finally { _busy = false; }
+    }
+
+    private sealed class Row
+    {
+        public Guid StudentId { get; set; }
+        public string AdmissionNumber { get; set; } = "";
+        public string Name { get; set; } = "";
+        public AttendanceStatus Status { get; set; }
+    }
+}

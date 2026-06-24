@@ -1,0 +1,233 @@
+@page "/students/{Id:guid}/fees"
+@attribute [Authorize]
+@inject FeeApi FeeApi
+@inject NavigationManager Navigation
+
+<PageTitle>Student fees</PageTitle>
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h1 class="h3 mb-0">Fees — @(_summary?.StudentName)</h1>
+    <button class="btn btn-link" @onclick="@(() => Navigation.NavigateTo($"students/{Id}"))">Back to student</button>
+</div>
+
+@if (_error is not null)
+{
+    <div class="alert alert-danger">@_error</div>
+}
+@if (_lastReceipt is not null)
+{
+    <div class="alert alert-success">Payment recorded. Receipt <strong>@_lastReceipt</strong>.</div>
+}
+
+@if (_summary is null)
+{
+    <p>Loading…</p>
+}
+else
+{
+    <div class="row mb-3">
+        <div class="col-md-3"><div class="card"><div class="card-body"><div class="text-muted">Total</div><div class="h4">@_summary.TotalAmount.ToString("N2")</div></div></div></div>
+        <div class="col-md-3"><div class="card"><div class="card-body"><div class="text-muted">Paid</div><div class="h4 text-success">@_summary.TotalPaid.ToString("N2")</div></div></div></div>
+        <div class="col-md-3"><div class="card"><div class="card-body"><div class="text-muted">Due</div><div class="h4 text-danger">@_summary.TotalDue.ToString("N2")</div></div></div></div>
+    </div>
+
+    <table class="table align-middle">
+        <thead><tr><th>Category</th><th>Year</th><th class="text-end">Amount</th><th class="text-end">Paid</th><th class="text-end">Due</th><th>Status</th><th></th></tr></thead>
+        <tbody>
+            @foreach (var a in _summary.Assignments)
+            {
+                <tr>
+                    <td>@a.FeeCategoryName</td>
+                    <td>@a.AcademicYear</td>
+                    <td class="text-end">@a.Amount.ToString("N2")</td>
+                    <td class="text-end">@a.Paid.ToString("N2")</td>
+                    <td class="text-end">@a.Due.ToString("N2")</td>
+                    <td><span class="badge bg-@StatusColor(a.Status)">@a.Status</span></td>
+                    <td class="text-end">
+                        <AuthorizeView Roles="Admin,Staff" Context="auth">
+                            @if (a.Due > 0 && !a.IsWaived)
+                            {
+                                <button class="btn btn-sm btn-outline-success" @onclick="() => OpenPay(a)">Pay</button>
+                            }
+                        </AuthorizeView>
+                        <AuthorizeView Roles="Admin" Context="auth">
+                            <button class="btn btn-sm btn-outline-secondary" @onclick="() => Waive(a, !a.IsWaived)">
+                                @(a.IsWaived ? "Un-waive" : "Waive")
+                            </button>
+                        </AuthorizeView>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+
+    @if (_pay is not null)
+    {
+        <div class="card mb-3">
+            <div class="card-body">
+                <h6 class="card-title">Record payment — @_payCategory (due @_payDue.ToString("N2"))</h6>
+                <div class="row g-2 align-items-end">
+                    <div class="col-md-2">
+                        <label class="form-label">Amount</label>
+                        <input type="number" class="form-control" @bind="_pay.Amount" />
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label">Mode</label>
+                        <select class="form-select" @bind="_pay.Mode">
+                            @foreach (var m in Enum.GetValues<PaymentMode>())
+                            {
+                                <option value="@m">@m</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label">Reference</label>
+                        <input class="form-control" @bind="_pay.Reference" />
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label">Date</label>
+                        <input type="date" class="form-control" @bind="_pay.Date" />
+                    </div>
+                    <div class="col-md-2">
+                        <button class="btn btn-success w-100" @onclick="SubmitPay" disabled="@_busy">Save</button>
+                    </div>
+                </div>
+                <button class="btn btn-link mt-2" @onclick="() => _pay = null">Cancel</button>
+            </div>
+        </div>
+    }
+
+    <AuthorizeView Roles="Admin,Staff">
+        <div class="card">
+            <div class="card-body">
+                <h6 class="card-title">Assign a fee</h6>
+                <div class="row g-2 align-items-end">
+                    <div class="col-md-3">
+                        <label class="form-label">Category</label>
+                        <select class="form-select" @bind="_assign.CategoryId">
+                            <option value="">— select —</option>
+                            @foreach (var c in _categories)
+                            {
+                                <option value="@c.Id">@c.Name</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label">Amount</label>
+                        <input type="number" class="form-control" @bind="_assign.Amount" />
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label">Due date</label>
+                        <input type="date" class="form-control" @bind="_assign.DueDate" />
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label">Academic year</label>
+                        <input class="form-control" placeholder="2025-2026" @bind="_assign.AcademicYear" />
+                    </div>
+                    <div class="col-md-2">
+                        <button class="btn btn-primary w-100" @onclick="SubmitAssign" disabled="@_busy">Assign</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </AuthorizeView>
+}
+
+@code {
+    [Parameter] public Guid Id { get; set; }
+
+    private StudentFeeSummaryDto? _summary;
+    private IReadOnlyList<FeeCategoryDto> _categories = Array.Empty<FeeCategoryDto>();
+    private readonly AssignModel _assign = new();
+    private PayModel? _pay;
+    private string _payCategory = "";
+    private decimal _payDue;
+    private string? _error;
+    private string? _lastReceipt;
+    private bool _busy;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        await Load();
+        try { _categories = await FeeApi.GetCategoriesAsync(activeOnly: true); }
+        catch (ApiException ex) { _error = ex.Message; }
+    }
+
+    private async Task Load()
+    {
+        _error = null;
+        try { _summary = await FeeApi.GetStudentFeesAsync(Id); }
+        catch (ApiException ex) { _error = ex.Message; }
+    }
+
+    private void OpenPay(FeeAssignmentDto a)
+    {
+        _payCategory = a.FeeCategoryName;
+        _payDue = a.Due;
+        _pay = new PayModel { AssignmentId = a.Id, Amount = a.Due, Date = DateTime.UtcNow.Date };
+    }
+
+    private async Task SubmitPay()
+    {
+        _busy = true; _error = null; _lastReceipt = null;
+        try
+        {
+            var dto = await FeeApi.RecordPaymentAsync(new RecordPaymentRequest(
+                _pay!.AssignmentId, _pay.Amount, _pay.Mode, _pay.Reference, DateOnly.FromDateTime(_pay.Date)));
+            _lastReceipt = dto.ReceiptNumber;
+            _pay = null;
+            await Load();
+        }
+        catch (ApiException ex) { _error = ex.Message; }
+        finally { _busy = false; }
+    }
+
+    private async Task SubmitAssign()
+    {
+        _error = null;
+        if (!Guid.TryParse(_assign.CategoryId, out var catId)) { _error = "Please select a category."; return; }
+        _busy = true;
+        try
+        {
+            await FeeApi.AssignAsync(new AssignFeeRequest(
+                Id, catId, _assign.Amount, DateOnly.FromDateTime(_assign.DueDate), _assign.AcademicYear));
+            _assign.CategoryId = "";
+            await Load();
+        }
+        catch (ApiException ex) { _error = ex.Message; }
+        finally { _busy = false; }
+    }
+
+    private async Task Waive(FeeAssignmentDto a, bool waive)
+    {
+        _error = null;
+        try { await FeeApi.WaiveAsync(a.Id, waive); await Load(); }
+        catch (ApiException ex) { _error = ex.Message; }
+    }
+
+    private static string StatusColor(FeeAssignmentStatus s) => s switch
+    {
+        FeeAssignmentStatus.Paid => "success",
+        FeeAssignmentStatus.PartiallyPaid => "info",
+        FeeAssignmentStatus.Overdue => "danger",
+        FeeAssignmentStatus.Waived => "secondary",
+        _ => "warning"
+    };
+
+    private sealed class AssignModel
+    {
+        public string CategoryId { get; set; } = "";
+        public decimal Amount { get; set; }
+        public DateTime DueDate { get; set; } = DateTime.UtcNow.Date.AddMonths(1);
+        public string AcademicYear { get; set; } = "";
+    }
+
+    private sealed class PayModel
+    {
+        public Guid AssignmentId { get; set; }
+        public decimal Amount { get; set; }
+        public PaymentMode Mode { get; set; } = PaymentMode.Cash;
+        public string? Reference { get; set; }
+        public DateTime Date { get; set; } = DateTime.UtcNow.Date;
+    }
+}

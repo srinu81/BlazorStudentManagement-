@@ -1,0 +1,20 @@
+@inject AuthClient AuthClient
+@inject NavigationManager Navigation
+
+<AuthorizeView>
+    <Authorized>
+        <span class="me-3">@context.User.Identity?.Name</span>
+        <button class="btn btn-sm btn-outline-secondary" @onclick="Logout">Sign out</button>
+    </Authorized>
+    <NotAuthorized>
+        <a href="login">Sign in</a>
+    </NotAuthorized>
+</AuthorizeView>
+
+@code {
+    private async Task Logout()
+    {
+        await AuthClient.LogoutAsync();
+        Navigation.NavigateTo("login");
+    }
+}

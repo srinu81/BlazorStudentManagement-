@@ -1,0 +1,9 @@
+@page "/admin"
+@attribute [Authorize(Roles = "Admin")]
+
+<PageTitle>Admin Area</PageTitle>
+
+<h1>Admin Area</h1>
+
+<p>This page is restricted to users in the <strong>Admin</strong> role.</p>
+<p class="text-muted">User management and administrative tools will live here.</p>

@@ -1,0 +1,9 @@
+# Local development overrides. Applied automatically on top of docker-compose.yml.
+# Mounts uploaded documents to a host folder so they can be inspected during dev.
+services:
+  api:
+    environment:
+      ASPNETCORE_ENVIRONMENT: "Development"
+      RunMigrationsOnStartup: "true"
+    volumes:
+      - ./.local/storage:/app/storage

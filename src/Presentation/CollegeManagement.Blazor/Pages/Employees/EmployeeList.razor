@@ -1,0 +1,233 @@
+@page "/employees"
+@attribute [Authorize]
+@inject EmployeeApi EmployeeApi
+@inject NavigationManager Navigation
+
+<PageTitle>Employees</PageTitle>
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h1 class="h3 mb-0">Employees</h1>
+    <AuthorizeView Roles="Admin,Staff">
+        <button class="btn btn-primary" @onclick="() => OpenForm(null)">New employee</button>
+    </AuthorizeView>
+</div>
+
+<div class="row g-2 mb-3">
+    <div class="col-md-4">
+        <input class="form-control" placeholder="Search name or code…" @bind="_search" @bind:event="oninput" @onkeyup="OnSearchKey" />
+    </div>
+    <div class="col-md-3">
+        <select class="form-select" @bind="_typeFilter" @bind:after="Load">
+            <option value="">All types</option>
+            @foreach (var t in Enum.GetValues<EmployeeType>())
+            {
+                <option value="@t">@t</option>
+            }
+        </select>
+    </div>
+</div>
+
+@if (_error is not null)
+{
+    <div class="alert alert-danger">@_error</div>
+}
+
+@if (_editing is not null)
+{
+    <div class="card mb-3">
+        <div class="card-body">
+            <h5 class="card-title">@(_editing.Id == Guid.Empty ? "New employee" : "Edit employee")</h5>
+            <EditForm Model="_editing" OnValidSubmit="Save">
+                <DataAnnotationsValidator />
+                <div class="row g-2">
+                    <div class="col-md-3">
+                        <label class="form-label">Code</label>
+                        <InputText class="form-control" @bind-Value="_editing.EmployeeCode" />
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label">First name</label>
+                        <InputText class="form-control" @bind-Value="_editing.FirstName" />
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label">Last name</label>
+                        <InputText class="form-control" @bind-Value="_editing.LastName" />
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label">Type</label>
+                        <InputSelect class="form-select" @bind-Value="_editing.Type">
+                            @foreach (var t in Enum.GetValues<EmployeeType>())
+                            {
+                                <option value="@t">@t</option>
+                            }
+                        </InputSelect>
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label">Designation</label>
+                        <InputText class="form-control" @bind-Value="_editing.Designation" />
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label">Gender</label>
+                        <InputSelect class="form-select" @bind-Value="_editing.Gender">
+                            @foreach (var g in Enum.GetValues<Gender>())
+                            {
+                                <option value="@g">@g</option>
+                            }
+                        </InputSelect>
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label">Email</label>
+                        <InputText class="form-control" @bind-Value="_editing.Email" />
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label">Phone</label>
+                        <InputText class="form-control" @bind-Value="_editing.Phone" />
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label">Joined</label>
+                        <InputDate class="form-control" @bind-Value="_editing.DateOfJoining" />
+                    </div>
+                    @if (_editing.Id != Guid.Empty)
+                    {
+                        <div class="col-md-2">
+                            <label class="form-label">Status</label>
+                            <InputSelect class="form-select" @bind-Value="_editing.Status">
+                                @foreach (var s in Enum.GetValues<EmployeeStatus>())
+                                {
+                                    <option value="@s">@s</option>
+                                }
+                            </InputSelect>
+                        </div>
+                    }
+                    <div class="col-12">
+                        <label class="form-label">Address</label>
+                        <InputTextArea class="form-control" rows="2" @bind-Value="_editing.Address" />
+                    </div>
+                </div>
+                <div class="mt-3">
+                    <button type="submit" class="btn btn-success" disabled="@_busy">Save</button>
+                    <button type="button" class="btn btn-link" @onclick="() => _editing = null">Cancel</button>
+                </div>
+            </EditForm>
+        </div>
+    </div>
+}
+
+@if (_result is null)
+{
+    <p>Loading…</p>
+}
+else if (_result.Items.Count == 0)
+{
+    <p class="text-muted">No employees found.</p>
+}
+else
+{
+    <table class="table table-hover align-middle">
+        <thead><tr><th>Code</th><th>Name</th><th>Type</th><th>Designation</th><th>Status</th><th></th></tr></thead>
+        <tbody>
+            @foreach (var e in _result.Items)
+            {
+                <tr>
+                    <td>@e.EmployeeCode</td>
+                    <td>@e.FirstName @e.LastName</td>
+                    <td>@e.Type</td>
+                    <td>@e.Designation</td>
+                    <td><span class="badge bg-secondary">@e.Status</span></td>
+                    <td class="text-end">
+                        <button class="btn btn-sm btn-outline-secondary" @onclick="@(() => Navigation.NavigateTo($"employees/{e.Id}/documents"))">Docs</button>
+                        <AuthorizeView Roles="Admin,Staff" Context="auth">
+                            <button class="btn btn-sm btn-outline-primary" @onclick="() => OpenForm(e)">Edit</button>
+                        </AuthorizeView>
+                        <AuthorizeView Roles="Admin" Context="auth">
+                            <button class="btn btn-sm btn-outline-danger" @onclick="() => Delete(e)">Delete</button>
+                        </AuthorizeView>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+    <small class="text-muted">@_result.TotalCount employee(s)</small>
+}
+
+@code {
+    private PagedResult<EmployeeDto>? _result;
+    private EmployeeForm? _editing;
+    private string _search = "";
+    private string _typeFilter = "";
+    private string? _error;
+    private bool _busy;
+
+    protected override Task OnInitializedAsync() => Load();
+
+    private EmployeeType? TypeFilter => Enum.TryParse<EmployeeType>(_typeFilter, out var t) ? t : null;
+
+    private async Task Load()
+    {
+        _error = null;
+        try { _result = await EmployeeApi.GetAsync(_search, TypeFilter); }
+        catch (ApiException ex) { _error = ex.Message; }
+    }
+
+    private async Task OnSearchKey(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter") await Load();
+    }
+
+    private void OpenForm(EmployeeDto? e)
+        => _editing = e is null
+            ? new EmployeeForm()
+            : new EmployeeForm
+            {
+                Id = e.Id, EmployeeCode = e.EmployeeCode, FirstName = e.FirstName, LastName = e.LastName,
+                Type = e.Type, Designation = e.Designation, Gender = e.Gender, Email = e.Email, Phone = e.Phone,
+                Address = e.Address, DateOfJoining = e.DateOfJoining?.ToDateTime(TimeOnly.MinValue), Status = e.Status
+            };
+
+    private async Task Save()
+    {
+        _busy = true; _error = null;
+        try
+        {
+            var doj = _editing!.DateOfJoining is null ? (DateOnly?)null : DateOnly.FromDateTime(_editing.DateOfJoining.Value);
+            if (_editing.Id == Guid.Empty)
+            {
+                await EmployeeApi.CreateAsync(new CreateEmployeeRequest(
+                    _editing.EmployeeCode, _editing.FirstName, _editing.LastName, _editing.Type, _editing.Designation,
+                    _editing.Gender, _editing.Email, _editing.Phone, _editing.Address, doj));
+            }
+            else
+            {
+                await EmployeeApi.UpdateAsync(_editing.Id, new UpdateEmployeeRequest(
+                    _editing.EmployeeCode, _editing.FirstName, _editing.LastName, _editing.Type, _editing.Designation,
+                    _editing.Gender, _editing.Email, _editing.Phone, _editing.Address, doj, _editing.Status));
+            }
+            _editing = null;
+            await Load();
+        }
+        catch (ApiException ex) { _error = ex.Message; }
+        finally { _busy = false; }
+    }
+
+    private async Task Delete(EmployeeDto e)
+    {
+        _error = null;
+        try { await EmployeeApi.DeleteAsync(e.Id); await Load(); }
+        catch (ApiException ex) { _error = ex.Message; }
+    }
+
+    private sealed class EmployeeForm
+    {
+        public Guid Id { get; set; }
+        [System.ComponentModel.DataAnnotations.Required] public string EmployeeCode { get; set; } = "";
+        [System.ComponentModel.DataAnnotations.Required] public string FirstName { get; set; } = "";
+        [System.ComponentModel.DataAnnotations.Required] public string LastName { get; set; } = "";
+        public EmployeeType Type { get; set; } = EmployeeType.Lecturer;
+        public string? Designation { get; set; }
+        public Gender Gender { get; set; } = Gender.Male;
+        [System.ComponentModel.DataAnnotations.EmailAddress] public string? Email { get; set; }
+        public string? Phone { get; set; }
+        public string? Address { get; set; }
+        public DateTime? DateOfJoining { get; set; }
+        public EmployeeStatus Status { get; set; } = EmployeeStatus.Active;
+    }
+}

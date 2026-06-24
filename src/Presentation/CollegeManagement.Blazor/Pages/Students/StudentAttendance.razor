@@ -1,0 +1,98 @@
+@page "/students/{Id:guid}/attendance"
+@attribute [Authorize]
+@inject AttendanceApi AttendanceApi
+@inject NavigationManager Navigation
+
+<PageTitle>Student attendance</PageTitle>
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h1 class="h3 mb-0">Attendance — @(_summary?.StudentName)</h1>
+    <button class="btn btn-link" @onclick="@(() => Navigation.NavigateTo($"students/{Id}"))">Back to student</button>
+</div>
+
+<div class="row g-2 align-items-end mb-3">
+    <div class="col-md-3">
+        <label class="form-label">From</label>
+        <input type="date" class="form-control" @bind="_from" />
+    </div>
+    <div class="col-md-3">
+        <label class="form-label">To</label>
+        <input type="date" class="form-control" @bind="_to" />
+    </div>
+    <div class="col-md-2">
+        <button class="btn btn-secondary w-100" @onclick="Load">Apply</button>
+    </div>
+</div>
+
+@if (_error is not null)
+{
+    <div class="alert alert-danger">@_error</div>
+}
+
+@if (_summary is null)
+{
+    <p>Loading…</p>
+}
+else
+{
+    <div class="row mb-3">
+        <div class="col"><div class="card"><div class="card-body"><div class="text-muted">Attendance</div><div class="h4">@_summary.AttendancePercentage%</div></div></div></div>
+        <div class="col"><div class="card"><div class="card-body"><div class="text-muted">Present</div><div class="h4 text-success">@_summary.PresentCount</div></div></div></div>
+        <div class="col"><div class="card"><div class="card-body"><div class="text-muted">Absent</div><div class="h4 text-danger">@_summary.AbsentCount</div></div></div></div>
+        <div class="col"><div class="card"><div class="card-body"><div class="text-muted">Late</div><div class="h4">@_summary.LateCount</div></div></div></div>
+        <div class="col"><div class="card"><div class="card-body"><div class="text-muted">Excused</div><div class="h4">@_summary.ExcusedCount</div></div></div></div>
+    </div>
+
+    @if (_summary.Records.Count == 0)
+    {
+        <p class="text-muted">No attendance records in this range.</p>
+    }
+    else
+    {
+        <table class="table table-sm align-middle">
+            <thead><tr><th>Date</th><th>Status</th><th>Course</th><th>Remarks</th></tr></thead>
+            <tbody>
+                @foreach (var r in _summary.Records)
+                {
+                    <tr>
+                        <td>@r.Date.ToString("yyyy-MM-dd")</td>
+                        <td><span class="badge bg-@StatusColor(r.Status)">@r.Status</span></td>
+                        <td>@(r.CourseName ?? "—")</td>
+                        <td class="text-muted">@r.Remarks</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+}
+
+@code {
+    [Parameter] public Guid Id { get; set; }
+
+    private DateTime _from = DateTime.UtcNow.Date.AddMonths(-1);
+    private DateTime _to = DateTime.UtcNow.Date;
+    private StudentAttendanceSummaryDto? _summary;
+    private string? _error;
+
+    protected override Task OnParametersSetAsync() => Load();
+
+    private async Task Load()
+    {
+        _error = null;
+        try
+        {
+            _summary = await AttendanceApi.GetForStudentAsync(
+                Id, DateOnly.FromDateTime(_from), DateOnly.FromDateTime(_to));
+        }
+        catch (ApiException ex) { _error = ex.Message; }
+    }
+
+    private static string StatusColor(AttendanceStatus s) => s switch
+    {
+        AttendanceStatus.Present => "success",
+        AttendanceStatus.Absent => "danger",
+        AttendanceStatus.Late => "warning",
+        AttendanceStatus.Excused => "secondary",
+        _ => "light"
+    };
+}

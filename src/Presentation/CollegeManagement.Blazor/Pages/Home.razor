@@ -1,0 +1,21 @@
+@page "/"
+@attribute [Authorize]
+
+<PageTitle>Dashboard</PageTitle>
+
+<h1>Dashboard</h1>
+
+<AuthorizeView>
+    <Authorized>
+        <p>Welcome, <strong>@context.User.Identity?.Name</strong>.</p>
+        <p>
+            Your roles:
+            @foreach (var role in context.User.FindAll(System.Security.Claims.ClaimTypes.Role).Select(c => c.Value))
+            {
+                <span class="badge bg-primary me-1">@role</span>
+            }
+        </p>
+    </Authorized>
+</AuthorizeView>
+
+<p class="text-muted">College / School Management System — modules will appear here as they are built.</p>

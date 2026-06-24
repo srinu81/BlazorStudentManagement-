@@ -1,0 +1,29 @@
+@page "/employees/{Id:guid}/documents"
+@attribute [Authorize]
+@inject EmployeeApi EmployeeApi
+@inject NavigationManager Navigation
+
+<PageTitle>Employee documents</PageTitle>
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h1 class="h3 mb-0">Documents — @_name</h1>
+    <button class="btn btn-link" @onclick="@(() => Navigation.NavigateTo("employees"))">Back to employees</button>
+</div>
+
+<DocumentManager OwnerType="DocumentOwnerType.Employee" OwnerId="Id" />
+
+@code {
+    [Parameter] public Guid Id { get; set; }
+
+    private string _name = "";
+
+    protected override async Task OnParametersSetAsync()
+    {
+        try
+        {
+            var e = await EmployeeApi.GetAsync(Id);
+            _name = $"{e.FirstName} {e.LastName}";
+        }
+        catch (ApiException) { /* name is best-effort */ }
+    }
+}

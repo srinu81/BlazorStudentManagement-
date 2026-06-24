@@ -1,0 +1,20 @@
+# syntax=docker/dockerfile:1
+# Build the Blazor WebAssembly client and serve the static output via nginx.
+FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+WORKDIR /src
+
+COPY CollegeManagement.slnx ./
+COPY shared/CollegeManagement.Contracts/*.csproj shared/CollegeManagement.Contracts/
+COPY src/Presentation/CollegeManagement.Blazor/*.csproj src/Presentation/CollegeManagement.Blazor/
+
+RUN dotnet restore src/Presentation/CollegeManagement.Blazor/CollegeManagement.Blazor.csproj
+
+COPY src/Presentation/CollegeManagement.Blazor/ src/Presentation/CollegeManagement.Blazor/
+COPY shared/ shared/
+RUN dotnet publish src/Presentation/CollegeManagement.Blazor/CollegeManagement.Blazor.csproj \
+    -c Release -o /app/publish
+
+FROM nginx:alpine AS final
+COPY --from=build /app/publish/wwwroot /usr/share/nginx/html
+COPY docker/nginx.conf /etc/nginx/conf.d/default.conf
+EXPOSE 80

@@ -1,0 +1,130 @@
+@page "/fee-categories"
+@attribute [Authorize]
+@inject FeeApi FeeApi
+
+<PageTitle>Fee categories</PageTitle>
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h1 class="h3 mb-0">Fee categories</h1>
+    <AuthorizeView Roles="Admin,Staff">
+        <button class="btn btn-primary" @onclick="() => OpenForm(null)">New category</button>
+    </AuthorizeView>
+</div>
+
+@if (_error is not null)
+{
+    <div class="alert alert-danger">@_error</div>
+}
+
+@if (_editing is not null)
+{
+    <div class="card mb-3">
+        <div class="card-body">
+            <EditForm Model="_editing" OnValidSubmit="Save">
+                <DataAnnotationsValidator />
+                <div class="row g-2 align-items-end">
+                    <div class="col-md-4">
+                        <label class="form-label">Name</label>
+                        <InputText class="form-control" @bind-Value="_editing.Name" />
+                    </div>
+                    <div class="col-md-5">
+                        <label class="form-label">Description</label>
+                        <InputText class="form-control" @bind-Value="_editing.Description" />
+                    </div>
+                    @if (_editing.Id != Guid.Empty)
+                    {
+                        <div class="col-md-2">
+                            <label class="form-label">Active</label>
+                            <InputCheckbox class="form-check-input d-block" @bind-Value="_editing.IsActive" />
+                        </div>
+                    }
+                    <div class="col-md-1">
+                        <button type="submit" class="btn btn-success w-100" disabled="@_busy">Save</button>
+                    </div>
+                </div>
+                <button type="button" class="btn btn-link mt-2" @onclick="() => _editing = null">Cancel</button>
+            </EditForm>
+        </div>
+    </div>
+}
+
+@if (_categories is null)
+{
+    <p>Loading…</p>
+}
+else
+{
+    <table class="table table-hover align-middle">
+        <thead><tr><th>Name</th><th>Description</th><th>Active</th><th></th></tr></thead>
+        <tbody>
+            @foreach (var c in _categories)
+            {
+                <tr>
+                    <td>@c.Name</td>
+                    <td class="text-muted">@c.Description</td>
+                    <td>@(c.IsActive ? "Yes" : "No")</td>
+                    <td class="text-end">
+                        <AuthorizeView Roles="Admin,Staff">
+                            <button class="btn btn-sm btn-outline-primary" @onclick="() => OpenForm(c)">Edit</button>
+                        </AuthorizeView>
+                        <AuthorizeView Roles="Admin">
+                            <button class="btn btn-sm btn-outline-danger" @onclick="() => Delete(c)">Delete</button>
+                        </AuthorizeView>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+@code {
+    private IReadOnlyList<FeeCategoryDto>? _categories;
+    private CategoryForm? _editing;
+    private string? _error;
+    private bool _busy;
+
+    protected override Task OnInitializedAsync() => Load();
+
+    private async Task Load()
+    {
+        _error = null;
+        try { _categories = await FeeApi.GetCategoriesAsync(); }
+        catch (ApiException ex) { _error = ex.Message; }
+    }
+
+    private void OpenForm(FeeCategoryDto? c)
+        => _editing = c is null
+            ? new CategoryForm()
+            : new CategoryForm { Id = c.Id, Name = c.Name, Description = c.Description, IsActive = c.IsActive };
+
+    private async Task Save()
+    {
+        _busy = true; _error = null;
+        try
+        {
+            if (_editing!.Id == Guid.Empty)
+                await FeeApi.CreateCategoryAsync(new CreateFeeCategoryRequest(_editing.Name, _editing.Description));
+            else
+                await FeeApi.UpdateCategoryAsync(_editing.Id, new UpdateFeeCategoryRequest(_editing.Name, _editing.Description, _editing.IsActive));
+            _editing = null;
+            await Load();
+        }
+        catch (ApiException ex) { _error = ex.Message; }
+        finally { _busy = false; }
+    }
+
+    private async Task Delete(FeeCategoryDto c)
+    {
+        _error = null;
+        try { await FeeApi.DeleteCategoryAsync(c.Id); await Load(); }
+        catch (ApiException ex) { _error = ex.Message; }
+    }
+
+    private sealed class CategoryForm
+    {
+        public Guid Id { get; set; }
+        [System.ComponentModel.DataAnnotations.Required] public string Name { get; set; } = "";
+        public string? Description { get; set; }
+        public bool IsActive { get; set; } = true;
+    }
+}

@@ -1,0 +1,22 @@
+<Solution>
+  <Folder Name="/shared/">
+    <Project Path="shared/CollegeManagement.Contracts/CollegeManagement.Contracts.csproj" />
+  </Folder>
+  <Folder Name="/src/" />
+  <Folder Name="/src/Core/">
+    <Project Path="src/Core/CollegeManagement.Application/CollegeManagement.Application.csproj" />
+    <Project Path="src/Core/CollegeManagement.Domain/CollegeManagement.Domain.csproj" />
+  </Folder>
+  <Folder Name="/src/Infrastructure/">
+    <Project Path="src/Infrastructure/CollegeManagement.Infrastructure/CollegeManagement.Infrastructure.csproj" />
+  </Folder>
+  <Folder Name="/src/Presentation/">
+    <Project Path="src/Presentation/CollegeManagement.Api/CollegeManagement.Api.csproj" />
+    <Project Path="src/Presentation/CollegeManagement.Blazor/CollegeManagement.Blazor.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/CollegeManagement.Api.IntegrationTests/CollegeManagement.Api.IntegrationTests.csproj" />
+    <Project Path="tests/CollegeManagement.Application.Tests/CollegeManagement.Application.Tests.csproj" />
+    <Project Path="tests/CollegeManagement.Domain.Tests/CollegeManagement.Domain.Tests.csproj" />
+  </Folder>
+</Solution>
